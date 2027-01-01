@@ -9,7 +9,7 @@ All 4 MCP tools carry official readOnlyHint=true annotations:
   - list_curated_companies
 
 Requires:
-  pip install "ats-hiring-signals-cookbook[openai]"
+  pip install "ats-hiring-signals[openai]"
   export APIFY_TOKEN="apify_api_..."
   export OPENAI_API_KEY="sk-..."
 """

@@ -20,9 +20,15 @@ import urllib.request
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
 ACTOR_ID = "everlasting_card~ats-hiring-intent-mcp"
+APIFY_ACTOR_URL = "https://apify.com/everlasting_card/ats-hiring-intent-mcp"
 APIFY_API_BASE = "https://api.apify.com/v2"
 STANDBY_BASE_URL = "https://everlasting-card--ats-hiring-intent-mcp.apify.actor"
 STANDBY_MCP_URL = f"{STANDBY_BASE_URL}/mcp"
+
+APIFY_FREE_TIER_HINT = (
+    "Need an Apify token? Apify's free Starter plan includes $5/mo free credit "
+    f"(no credit card required): {APIFY_ACTOR_URL} — or run offline with `--demo` or `--input <jobs.json>`."
+)
 
 CSV_SIGNAL_COLUMNS = [
     "companyName",
@@ -63,28 +69,33 @@ class AtsApiError(RuntimeError):
 
 class AtsHiringIntentClient:
     """
-    Lightweight, stdlib-only client for ats-hiring-intent-mcp across all 6 ATS engines
-    (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee).
+    Lightweight, stdlib-only client for `everlasting_card/ats-hiring-intent-mcp` across
+    6 ATS engines (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee).
     """
 
     def __init__(
         self,
         apify_token: Optional[str] = None,
         *,
+        actor_id: str = ACTOR_ID,
         standby_base_url: str = STANDBY_BASE_URL,
         apify_api_base: str = APIFY_API_BASE,
         timeout: int = 60,
-        user_agent: str = "ats-hiring-signals-cookbook/1.0.0",
+        user_agent: str = "ats-hiring-signals/0.1.0",
     ) -> None:
         token = (apify_token or os.environ.get("APIFY_TOKEN") or "").strip()
         if not token:
             raise ValueError(
-                "Missing Apify API token. Pass apify_token=... or set the APIFY_TOKEN environment variable."
+                "Missing Apify API token. Pass --apify-token / apify_token=... or set the APIFY_TOKEN "
+                f"environment variable. {APIFY_FREE_TIER_HINT}"
             )
+        if timeout <= 0:
+            raise ValueError("timeout must be a positive integer (seconds).")
         self.apify_token = token
+        self.actor_id = actor_id.strip().replace("/", "~")
         self.standby_base_url = standby_base_url.rstrip("/")
         self.apify_api_base = apify_api_base.rstrip("/")
-        self.timeout = timeout
+        self.timeout = int(timeout)
         self.user_agent = user_agent
 
     def _request_json(
@@ -117,6 +128,13 @@ class AtsHiringIntentClient:
                 return json.loads(raw) if raw.strip() else {}
         except urllib.error.HTTPError as exc:
             err_body = exc.read().decode("utf-8", errors="replace")
+            if exc.code in (401, 403):
+                raise AtsApiError(
+                    f"HTTP {exc.code} authentication failed for Apify API. Verify your APIFY_TOKEN is valid. "
+                    f"{APIFY_FREE_TIER_HINT}",
+                    status_code=exc.code,
+                    body=err_body,
+                ) from exc
             raise AtsApiError(
                 f"HTTP {exc.code} calling {method.upper()} {url}: {err_body[:300]}",
                 status_code=exc.code,
@@ -124,6 +142,8 @@ class AtsHiringIntentClient:
             ) from exc
         except urllib.error.URLError as exc:
             raise AtsApiError(f"Network error calling {url}: {exc.reason}") from exc
+        except TimeoutError as exc:
+            raise AtsApiError(f"Request timed out after {self.timeout}s calling {url}") from exc
 
     # ------------------------------------------------------------------
     # 1. Standby REST Endpoints (low-latency real-time queries)
@@ -251,7 +271,7 @@ class AtsHiringIntentClient:
         if max_total_charge_usd is not None:
             params["maxTotalChargeUsd"] = f"{max_total_charge_usd:.4f}"
         qs = urllib.parse.urlencode(params)
-        url = f"{self.apify_api_base}/acts/{ACTOR_ID}/run-sync-get-dataset-items?{qs}"
+        url = f"{self.apify_api_base}/acts/{self.actor_id}/run-sync-get-dataset-items?{qs}"
         result = self._request_json("POST", url, payload=actor_input, use_bearer=True)
         return result if isinstance(result, list) else []
 

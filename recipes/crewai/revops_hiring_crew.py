@@ -3,7 +3,7 @@ CrewAI RevOps Research & Outbound Prioritization Crew backed by
 everlasting_card/ats-hiring-intent-mcp.
 
 Requires:
-  pip install "ats-hiring-signals-cookbook[crewai]"
+  pip install "ats-hiring-signals[crewai]"
   export APIFY_TOKEN="apify_api_..."
   export OPENAI_API_KEY="sk-..."
 """

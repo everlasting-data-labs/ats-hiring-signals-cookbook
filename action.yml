@@ -1,0 +1,185 @@
+name: "ATS Hiring Intent & Job Signals Monitor"
+author: "Everlasting Data Labs"
+description: "Monitor Greenhouse, Lever, Ashby, SmartRecruiters, Workable & Recruitee hiring signals, diffs & SARIF (Apify $5/mo free)."
+
+branding:
+  icon: "briefcase"
+  color: "blue"
+
+inputs:
+  companies:
+    description: "Comma- or newline-separated ATS boards or slugs (e.g. greenhouse:vercel, ashby:linear, lever:outreach)."
+    required: false
+    default: ""
+  ats-urls:
+    description: "Comma- or newline-separated public ATS career board URLs."
+    required: false
+    default: ""
+  preset:
+    description: "Optional curated Apify company preset: ai_leaders, dev_tools, fintech, enterprise, or all_curated."
+    required: false
+    default: ""
+  apify-token:
+    description: "Apify API token for live scraping via everlasting_card/ats-hiring-intent-mcp (free $5/mo Starter credit, no CC)."
+    required: false
+    default: ""
+  input-file:
+    description: "Path to local normalized jobs or signals JSON file for zero-auth offline evaluation."
+    required: false
+    default: ""
+  baseline-file:
+    description: "Optional path to previous snapshot JSON to detect hiring surges, department deltas, and new geographies."
+    required: false
+    default: ""
+  demo:
+    description: "Run offline on the built-in multi-ATS demo dataset with zero API token required (true/false)."
+    required: false
+    default: "false"
+  keywords:
+    description: "Comma- or newline-separated watched tech/role keywords to flag in ATS003 alerts."
+    required: false
+    default: ""
+  output-format:
+    description: "Primary report format: markdown, json, or csv."
+    required: false
+    default: "markdown"
+  output-file:
+    description: "Optional file path to write the formatted report."
+    required: false
+    default: ""
+  sarif-file:
+    description: "Optional file path to emit a valid SARIF 2.1.0 report for GitHub Code Scanning."
+    required: false
+    default: ""
+  fail-on-signals:
+    description: "Exit with code 1 when one or more ATS001-ATS004 hiring-intent signals are triggered (true/false)."
+    required: false
+    default: "false"
+  python-version:
+    description: "Python 3.10+ version configured via actions/setup-python."
+    required: false
+    default: "3.12"
+
+outputs:
+  signal-count:
+    description: "Total hiring-intent signals (ATS001-ATS004) triggered."
+    value: ${{ steps.monitor.outputs.signal-count }}
+  total-jobs:
+    description: "Total open job postings analyzed."
+    value: ${{ steps.monitor.outputs.total-jobs }}
+  report-path:
+    description: "Path to generated report file when output-file is configured."
+    value: ${{ steps.monitor.outputs.report-path }}
+  sarif-path:
+    description: "Path to generated SARIF 2.1.0 report when sarif-file is configured."
+    value: ${{ steps.monitor.outputs.sarif-path }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install ats-hiring-signals package
+      shell: bash
+      run: |
+        python -m pip install --no-cache-dir --no-deps "${{ github.action_path }}"
+
+    - name: Run ATS hiring-intent signals monitor
+      id: monitor
+      shell: bash
+      env:
+        APIFY_TOKEN: ${{ inputs.apify-token }}
+        INPUT_COMPANIES: ${{ inputs.companies }}
+        INPUT_ATS_URLS: ${{ inputs.ats-urls }}
+        INPUT_PRESET: ${{ inputs.preset }}
+        INPUT_FILE: ${{ inputs.input-file }}
+        INPUT_BASELINE_FILE: ${{ inputs.baseline-file }}
+        INPUT_DEMO: ${{ inputs.demo }}
+        INPUT_KEYWORDS: ${{ inputs.keywords }}
+        INPUT_OUTPUT_FORMAT: ${{ inputs.output-format }}
+        INPUT_OUTPUT_FILE: ${{ inputs.output-file }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+        INPUT_FAIL_ON_SIGNALS: ${{ inputs.fail-on-signals }}
+      run: |
+        python - <<'PY'
+        import json
+        import os
+        from pathlib import Path
+        import subprocess
+        import sys
+        import tempfile
+
+        def split_vals(raw: str) -> list[str]:
+            out = []
+            for line in raw.splitlines():
+                for part in line.split(","):
+                    cleaned = part.strip()
+                    if cleaned:
+                        out.append(cleaned)
+            return out
+
+        def is_true(raw: str) -> bool:
+            return raw.strip().lower() in {"1", "true", "yes"}
+
+        companies = split_vals(os.environ.get("INPUT_COMPANIES", ""))
+        ats_urls = split_vals(os.environ.get("INPUT_ATS_URLS", ""))
+        preset = os.environ.get("INPUT_PRESET", "").strip()
+        input_file = os.environ.get("INPUT_FILE", "").strip()
+        baseline_file = os.environ.get("INPUT_BASELINE_FILE", "").strip()
+        demo = is_true(os.environ.get("INPUT_DEMO", "false"))
+        keywords = split_vals(os.environ.get("INPUT_KEYWORDS", ""))
+        output_format = os.environ.get("INPUT_OUTPUT_FORMAT", "markdown").strip() or "markdown"
+        output_file = os.environ.get("INPUT_OUTPUT_FILE", "").strip()
+        sarif_file = os.environ.get("INPUT_SARIF_FILE", "").strip()
+        fail_on_signals = is_true(os.environ.get("INPUT_FAIL_ON_SIGNALS", "false"))
+
+        with tempfile.TemporaryDirectory() as td:
+            metrics_json = str(Path(td) / "metrics.json")
+            cmd = ["ats-hiring-signals", "--format", output_format, "--json-out", metrics_json]
+
+            if input_file:
+                cmd.extend(["--input", input_file])
+            elif demo:
+                cmd.append("--demo")
+            else:
+                if companies:
+                    cmd.extend(["--companies", *companies])
+                if ats_urls:
+                    cmd.extend(["--ats-urls", *ats_urls])
+                if preset:
+                    cmd.extend(["--preset", preset])
+
+            if baseline_file:
+                cmd.extend(["--baseline", baseline_file])
+            if keywords:
+                cmd.extend(["--keywords", *keywords])
+            if output_file:
+                cmd.extend(["--out", output_file])
+            if sarif_file:
+                cmd.extend(["--sarif", sarif_file])
+            if fail_on_signals:
+                cmd.append("--fail-on-signals")
+
+            proc = subprocess.run(cmd, check=False)
+
+            signal_count = 0
+            total_jobs = 0
+            if Path(metrics_json).is_file():
+                data = json.loads(Path(metrics_json).read_text(encoding="utf-8"))
+                summary = data.get("summary", {})
+                signal_count = int(summary.get("signalCount", 0))
+                total_jobs = int(summary.get("totalJobs", 0))
+
+            gh_out = os.environ.get("GITHUB_OUTPUT", "")
+            if gh_out:
+                with open(gh_out, "a", encoding="utf-8") as fh:
+                    fh.write(f"signal-count={signal_count}\n")
+                    fh.write(f"total-jobs={total_jobs}\n")
+                    fh.write(f"report-path={output_file}\n")
+                    fh.write(f"sarif-path={sarif_file}\n")
+
+            sys.exit(proc.returncode)
+        PY

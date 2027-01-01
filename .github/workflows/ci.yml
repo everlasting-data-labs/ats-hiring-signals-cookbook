@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test & Build (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install build, twine & pytest
+        run: python -m pip install --upgrade pip pytest build twine
+
+      - name: Run pytest suite
+        run: pytest -v
+
+      - name: Build sdist & wheel and validate with twine
+        run: |
+          python -m build
+          twine check --strict dist/*
+
+      - name: Smoke test installed wheel & CLI offline
+        run: |
+          python -m venv /tmp/ats-smoke
+          /tmp/ats-smoke/bin/pip install --no-deps dist/*.whl
+          /tmp/ats-smoke/bin/ats-hiring-signals --version
+          /tmp/ats-smoke/bin/ats-hiring-signals --demo --sarif /tmp/demo.sarif --json-out /tmp/demo.json --summary-out /tmp/summary.md
+          test -s /tmp/demo.sarif
+          test -s /tmp/demo.json
+          test -s /tmp/summary.md
+
+  action-smoke:
+    name: Smoke test composite GitHub Action
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run composite Action in offline demo mode
+        id: demo_monitor
+        uses: ./
+        with:
+          demo: "true"
+          keywords: "PyTorch,Kubernetes,SOC 2"
+          output-format: "markdown"
+          output-file: "ats-demo-report.md"
+          sarif-file: "ats-demo.sarif"
+          fail-on-signals: "false"
+
+      - name: Verify Action outputs, report, SARIF 2.1.0 & Step Summary
+        env:
+          OUT_SIGNALS: ${{ steps.demo_monitor.outputs.signal-count }}
+          OUT_JOBS: ${{ steps.demo_monitor.outputs.total-jobs }}
+          OUT_REPORT: ${{ steps.demo_monitor.outputs.report-path }}
+          OUT_SARIF: ${{ steps.demo_monitor.outputs.sarif-path }}
+        run: |
+          test "$OUT_SIGNALS" -gt 0
+          test "$OUT_JOBS" -gt 0
+          test "$OUT_REPORT" = "ats-demo-report.md"
+          test "$OUT_SARIF" = "ats-demo.sarif"
+          test -s "$OUT_REPORT"
+          test -s "$OUT_SARIF"
+          test -s "$GITHUB_STEP_SUMMARY"
+          python3 - <<'PY'
+          import json
+          with open("ats-demo.sarif", encoding="utf-8") as fh:
+              sarif = json.load(fh)
+          assert sarif["version"] == "2.1.0", sarif.get("version")
+          run = sarif["runs"][0]
+          assert run["tool"]["driver"]["name"] == "ats-hiring-signals"
+          rule_ids = {r["id"] for r in run["tool"]["driver"]["rules"]}
+          assert {"ATS001", "ATS002", "ATS003", "ATS004"}.issubset(rule_ids), rule_ids
+          assert len(run["results"]) >= 4, len(run["results"])
+          print("Verified SARIF 2.1.0 results:", len(run["results"]))
+          PY
+
+      - name: Verify fail-on-signals triggers non-zero exit
+        id: alert_gate
+        continue-on-error: true
+        uses: ./
+        with:
+          demo: "true"
+          fail-on-signals: "true"
+
+      - name: Assert fail-on-signals gate outcome
+        env:
+          GATE_OUTCOME: ${{ steps.alert_gate.outcome }}
+          GATE_SIGNALS: ${{ steps.alert_gate.outputs.signal-count }}
+        run: |
+          test "$GATE_OUTCOME" = "failure"
+          test "$GATE_SIGNALS" -gt 0
