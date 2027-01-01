@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "ats-hiring-intent": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://everlasting-card--ats-hiring-intent-mcp.apify.actor/mcp",
+        "--header",
+        "Authorization: Bearer YOUR_APIFY_API_TOKEN"
+      ]
+    }
+  }
+}

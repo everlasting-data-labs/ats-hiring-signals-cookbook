@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ats-hiring-signals-cookbook"
+version = "1.0.0"
+description = "Python SDK, CLI, and AI-agent / RevOps recipes for extracting live Greenhouse, Lever, Ashby, SmartRecruiters, Workable, and Recruitee jobs & B2B hiring-intent signals via ats-hiring-intent-mcp."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+authors = [{ name = "Everlasting Data Labs" }]
+keywords = [
+    "greenhouse-api",
+    "lever-api",
+    "ashby",
+    "smartrecruiters",
+    "workable",
+    "recruitee",
+    "hiring-signals",
+    "sales-intelligence",
+    "revops",
+    "mcp-server",
+    "apify",
+]
+dependencies = []
+
+[project.optional-dependencies]
+langchain = ["langchain-mcp-adapters>=0.1.0", "langchain-core>=0.3.0"]
+crewai = ["crewai>=0.100.0"]
+openai = ["openai-agents>=0.0.7"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+ats-signals = "ats_signals_cookbook.cli:main"
+
+[project.urls]
+Homepage = "https://apify.com/everlasting_card/ats-hiring-intent-mcp"
+Repository = "https://github.com/everlasting-data-labs/apify-mcp-servers"
+Documentation = "https://everlasting-data-labs.github.io/apify-mcp-servers/ats-hiring-intent-mcp/"
+
+[tool.setuptools.packages.find]
+include = ["ats_signals_cookbook*"]

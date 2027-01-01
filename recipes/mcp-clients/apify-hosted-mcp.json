@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "apify-ats-hiring-intent": {
+      "url": "https://mcp.apify.com/?tools=everlasting_card/ats-hiring-intent-mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_APIFY_API_TOKEN"
+      }
+    }
+  }
+}

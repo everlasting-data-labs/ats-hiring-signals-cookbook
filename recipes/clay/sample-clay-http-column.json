@@ -1,0 +1,24 @@
+{
+  "method": "POST",
+  "url": "https://api.apify.com/v2/acts/everlasting_card~ats-hiring-intent-mcp/run-sync-get-dataset-items",
+  "headers": {
+    "Authorization": "Bearer YOUR_APIFY_API_TOKEN",
+    "Content-Type": "application/json"
+  },
+  "body": {
+    "companies": [
+      "greenhouse:vercel",
+      "ashby:linear",
+      "lever:outreach",
+      "smartrecruiters:Wise",
+      "workable:huggingface",
+      "recruitee:bunq"
+    ],
+    "remoteOnly": false,
+    "postedWithinDays": 14,
+    "includeDescription": false,
+    "computeHiringSignals": true,
+    "maxJobsPerCompany": 20,
+    "maxTotalJobs": 100
+  }
+}
