@@ -85,7 +85,12 @@ jobs:
           test "$OUT_SARIF" = "ats-demo.sarif"
           test -s "$OUT_REPORT"
           test -s "$OUT_SARIF"
-          test -s "$GITHUB_STEP_SUMMARY"
+          grep -q "ATS Hiring Intent" "$OUT_REPORT"
+          # Each GitHub Actions step gets its own fresh $GITHUB_STEP_SUMMARY file, so verify
+          # automatic step-summary appending explicitly in-step via a dedicated summary path.
+          GITHUB_STEP_SUMMARY=/tmp/ats-step-summary.md ats-hiring-signals --demo >/dev/null
+          test -s /tmp/ats-step-summary.md
+          grep -q "ATS Hiring Intent" /tmp/ats-step-summary.md
           python3 - <<'PY'
           import json
           with open("ats-demo.sarif", encoding="utf-8") as fh:
